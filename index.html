@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurant QR Ordering & POS System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    @keyframes float { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+    .img-hover:hover { animation: float 1.5s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+
+  <!-- Navigation -->
+  <nav class="bg-slate-900 text-white p-3 flex flex-wrap justify-between items-center gap-2 shadow-md sticky top-0 z-50">
+    <span class="font-bold text-lg tracking-wide text-amber-400">QR Dine & POS</span>
+    <div class="space-x-2 text-sm">
+      <button onclick="switchView('customer')" class="bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded font-medium transition">Customer Menu</button>
+      <button onclick="switchView('kitchen')" class="bg-amber-600 hover:bg-amber-700 px-3 py-1.5 rounded font-medium transition">Kitchen (KDS)</button>
+      <button onclick="switchView('manager')" class="bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded font-medium transition">Manager Admin</button>
+    </div>
+  </nav>
+
+  <!-- CUSTOMER VIEW -->
+  <section id="view-customer" class="max-w-lg mx-auto p-4 pb-32">
+    <div class="bg-white p-4 rounded-xl shadow-sm mb-4 flex justify-between items-center border border-slate-200">
+      <div>
+        <h1 class="text-xl font-extrabold text-slate-900">Menu</h1>
+        <p class="text-xs text-slate-500">Active Table: <span id="display-table" class="font-bold text-blue-600 text-sm">QR 1</span></p>
+      </div>
+      <select id="table-selector" onchange="changeTable(this.value)" class="border border-slate-300 rounded-lg p-1.5 text-sm bg-slate-50 font-medium">
+        <option value="1">QR 1 (Table 1)</option>
+        <option value="2">QR 2 (Table 2)</option>
+        <option value="3">QR 3 (Table 3)</option>
+        <option value="4">QR 4 (Table 4)</option>
+        <option value="5">QR 5 (Table 5)</option>
+        <option value="6">QR 6 (Table 6)</option>
+        <option value="7">QR 7 (Table 7)</option>
+        <option value="8">QR 8 (Table 8)</option>
+      </select>
+    </div>
+
+    <!-- Menu Items Container -->
+    <div id="menu-container" class="space-y-4"></div>
+
+    <!-- Cart & Checkout -->
+    <div class="bg-white p-4 rounded-xl shadow-lg mt-6 border-t-4 border-blue-600">
+      <h2 class="font-bold text-base border-b pb-2 mb-2 flex justify-between">
+        <span>Your Order Cart</span>
+        <span id="cart-count" class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">0 items</span>
+      </h2>
+      <div id="cart-items" class="text-sm space-y-2 mb-3 text-slate-600">No items added.</div>
+
+      <!-- Coupon Input -->
+      <div class="flex gap-2 mb-3 pt-2 border-t">
+        <input type="text" id="coupon-input" placeholder="Promo Code (e.g. SAVE10)" class="border rounded-lg px-3 py-1.5 text-sm w-full uppercase" />
+        <button onclick="applyCoupon()" class="bg-slate-800 text-white px-4 py-1.5 rounded-lg text-sm font-semibold hover:bg-slate-700">Apply</button>
+      </div>
+      <p id="coupon-msg" class="text-xs mb-2 hidden"></p>
+
+      <!-- Totals -->
+      <div class="text-sm space-y-1 border-t pt-2 mb-3">
+        <div class="flex justify-between text-slate-500">
+          <span>Subtotal:</span>
+          <span>₹<span id="cart-subtotal">0</span></span>
+        </div>
+        <div id="discount-row" class="flex justify-between text-emerald-600 hidden">
+          <span>Discount (<span id="applied-code-label"></span>):</span>
+          <span>-₹<span id="cart-discount">0</span></span>
+        </div>
+        <div class="flex justify-between font-extrabold text-lg text-slate-900 pt-1">
+          <span>Total Payable:</span>
+          <span>₹<span id="cart-total">0</span></span>
+        </div>
+      </div>
+
+      <button onclick="placeOrder()" class="w-full bg-blue-600 text-white py-2.5 rounded-lg font-bold hover:bg-blue-700 shadow transition mb-3">
+        Send Order to Kitchen
+      </button>
+
+      <!-- Payment QR Display -->
+      <div class="border-t pt-3 text-center">
+        <button onclick="togglePaymentQR()" class="text-xs font-bold text-indigo-600 underline">Show UPI Payment QR Code</button>
+        <div id="customer-payment-qr-box" class="hidden mt-3 flex flex-col items-center bg-slate-50 p-3 rounded-lg border">
+          <p class="text-xs font-bold text-slate-700 mb-2">Scan to Pay via UPI</p>
+          <div id="customer-upi-qr" class="bg-white p-2 rounded shadow-sm"></div>
+          <p id="upi-id-label" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- KITCHEN DISPLAY SYSTEM (KDS) -->
+  <section id="view-kitchen" class="hidden max-w-6xl mx-auto p-4">
+    <div class="flex justify-between items-center mb-4">
+      <h1 class="text-2xl font-extrabold text-slate-900">Live Kitchen Orders (KDS)</h1>
+      <span class="text-xs bg-amber-100 text-amber-800 px-3 py-1 rounded-full font-semibold">Auto-Sync Active</span>
+    </div>
+    <div id="kds-orders" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+  </section>
+
+  <!-- MANAGER VIEW -->
+  <section id="view-manager" class="hidden max-w-6xl mx-auto p-4">
+    <!-- Login Gate -->
+    <div id="manager-login" class="max-w-sm mx-auto bg-white p-6 rounded-xl shadow-md mt-10 border border-slate-200">
+      <h2 class="text-xl font-bold mb-1 text-slate-900">Manager Admin Login</h2>
+      <p class="text-xs text-slate-500 mb-4">Default credentials: <b>admin</b> / <b>admin123</b></p>
+      <div class="space-y-3">
+        <input type="text" id="mgr-user" placeholder="Admin ID" class="w-full border rounded-lg p-2 text-sm" />
+        <input type="password" id="mgr-pass" placeholder="Password" class="w-full border rounded-lg p-2 text-sm" />
+        <button onclick="loginManager()" class="w-full bg-emerald-600 text-white py-2 rounded-lg font-bold hover:bg-emerald-700">Login</button>
+      </div>
+    </div>
+
+    <!-- Authenticated Dashboard -->
+    <div id="manager-dashboard" class="hidden space-y-6">
+      <div class="flex flex-wrap justify-between items-center bg-white p-4 rounded-xl shadow-sm gap-2">
+        <h1 class="text-xl font-extrabold text-slate-900">Manager Control Panel</h1>
+        <div class="flex gap-2">
+          <button onclick="exportDailyCSV()" class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700">Export Daily Excel (CSV)</button>
+          <button onclick="logoutManager()" class="bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-600">Logout</button>
+        </div>
+      </div>
+
+      <!-- Daily Financial Analytics & P&L -->
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <div class="flex flex-wrap justify-between items-center mb-3 border-b pb-2 gap-2">
+          <h2 class="text-lg font-bold">Daily Sales & Profit/Loss Tracker</h2>
+          <div class="flex items-center gap-2 text-xs">
+            <label class="font-semibold text-slate-600">Daily Expense / Cost (₹):</label>
+            <input type="number" id="daily-expense-input" onchange="updateDailyExpense(this.value)" class="border rounded px-2 py-1 w-24 font-bold text-red-600" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="bg-slate-50 p-4 rounded-xl border-l-4 border-blue-500">
+            <p class="text-slate-500 text-xs uppercase font-bold">Today's Orders</p>
+            <p id="stat-orders" class="text-2xl font-extrabold mt-1">0</p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border-l-4 border-emerald-500">
+            <p class="text-slate-500 text-xs uppercase font-bold">Today's Sales</p>
+            <p class="text-2xl font-extrabold text-emerald-600 mt-1">₹<span id="stat-revenue">0</span></p>
+          </div>
+          <div class="bg-slate-50 p-4 rounded-xl border-l-4 border-red-500">
+            <p class="text-slate-500 text-xs uppercase font-bold">Daily Expenses</p>
+            <p class="text-2xl font-extrabold text-red-600 mt-1">₹<span id="stat-expense">0</span></p>
+          </div>
+          <div id="pnl-card" class="bg-slate-50 p-4 rounded-xl border-l-4 border-indigo-500">
+            <p class="text-slate-500 text-xs uppercase font-bold">Net Profit / Loss</p>
+            <p id="stat-pnl" class="text-2xl font-extrabold mt-1">₹0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Table Status Board (Red = Active Order, Green = Paid/Available) -->
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <div class="flex justify-between items-center mb-3 border-b pb-2">
+          <h2 class="text-lg font-bold">Live Table Status & Payment Settlement</h2>
+          <div class="flex gap-3 text-xs font-bold">
+            <span class="flex items-center gap-1 text-red-600"><span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span> Occupied / Unpaid</span>
+            <span class="flex items-center gap-1 text-emerald-600"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> Paid / Free</span>
+          </div>
+        </div>
+        <div id="live-table-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- Payment QR Settings -->
+      <div class="bg-white p-5 rounded-xl shadow-sm flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <h2 class="text-lg font-bold">UPI Payment QR Configuration</h2>
+          <p class="text-xs text-slate-500">Set your restaurant UPI ID to generate customer payment QR codes.</p>
+        </div>
+        <div class="flex gap-2">
+          <input type="text" id="upi-id-input" placeholder="e.g. restaurant@upi" class="border rounded-lg px-3 py-1.5 text-sm" />
+          <button onclick="saveUpiId()" class="bg-slate-800 text-white px-4 py-1.5 rounded-lg text-sm font-bold hover:bg-slate-700">Save UPI ID</button>
+        </div>
+      </div>
+
+      <!-- Dynamic Pricing & Image Control -->
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <h2 class="text-lg font-bold mb-3 border-b pb-2">Dynamic Menu Pricing & Images</h2>
+        <div id="manager-menu-list" class="space-y-4"></div>
+      </div>
+
+      <!-- Discount Coupon Management -->
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <h2 class="text-lg font-bold mb-3 border-b pb-2">Discount Coupon Manager</h2>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <input type="text" id="new-coupon-code" placeholder="Code (e.g. WELCOME20)" class="border rounded-lg px-3 py-1.5 text-sm uppercase" />
+          <input type="number" id="new-coupon-pct" placeholder="Discount % (1-100)" min="1" max="100" class="border rounded-lg px-3 py-1.5 text-sm w-40" />
+          <button onclick="createCoupon()" class="bg-emerald-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold hover:bg-emerald-700">Add Coupon</button>
+        </div>
+        <div id="manager-coupon-list" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Table QR Generator -->
+      <div class="bg-white p-5 rounded-xl shadow-sm">
+        <h2 class="text-lg font-bold mb-3 border-b pb-2">Table Menu QR Codes (QR 1 to QR 8)</h2>
+        <div id="qr-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Updated Default Menu (Chicken = 80, Egg = 60, Veg = 50; Tea = 10, Coffee = 20)
+    const defaultMenu = [
+      {
+        id: 1,
+        name: "Chowmein",
+        img: "https://images.unsplash.com/photo-1585032226651-759b368d7246?w=300&q=80",
+        variants: { Veg: 50, Egg: 60, Chicken: 80 },
+        extra: 10
+      },
+      {
+        id: 2,
+        name: "Fried Rice / Fries",
+        img: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=300&q=80",
+        variants: { Veg: 50, Egg: 60, Chicken: 80 },
+        extra: 10
+      },
+      {
+        id: 3,
+        name: "Roll",
+        img: "https://images.unsplash.com/photo-1626700051175-6818013e1d4f?w=300&q=80",
+        variants: { Veg: 50, Egg: 60, Chicken: 80 },
+        extra: 10
+      },
+      {
+        id: 4,
+        name: "Buffalo Roll",
+        img: "https://images.unsplash.com/photo-1541529086526-db283c563270?w=300&q=80",
+        variants: { Standard: 100 },
+        extra: 10
+      },
+      {
+        id: 5,
+        name: "Tea",
+        img: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=300&q=80",
+        variants: { Regular: 10 },
+        extra: 0
+      },
+      {
+        id: 6,
+        name: "Coffee",
+        img: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=300&q=80",
+        variants: { Regular: 20 },
+        extra: 0
+      }
+    ];
+
+    const defaultCoupons = [{ code: "SAVE10", discountPct: 10 }];
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // State Initialization
+    let menu = JSON.parse(localStorage.getItem('res_menu_v3')) || defaultMenu;
+    let orders = JSON.parse(localStorage.getItem('res_orders_v3')) || [];
+    let coupons = JSON.parse(localStorage.getItem('res_coupons_v3')) || defaultCoupons;
+    let expensesByDate = JSON.parse(localStorage.getItem('res_expenses_v3')) || {};
+    let upiId = localStorage.getItem('res_upi_v3') || 'restaurant@upi';
+    let isManagerAuth = sessionStorage.getItem('mgr_auth') === 'true';
+    let cart = [];
+    let appliedCoupon = null;
+
+    let currentTable = new URLSearchParams(window.location.search).get('table') || '1';
+    if (!['1','2','3','4','5','6','7','8'].includes(currentTable)) currentTable = '1';
+
+    document.getElementById('display-table').innerText = `QR ${currentTable}`;
+    document.getElementById('table-selector').value = currentTable;
+
+    function saveState() {
+      localStorage.setItem('res_menu_v3', JSON.stringify(menu));
+      localStorage.setItem('res_orders_v3', JSON.stringify(orders));
+      localStorage.setItem('res_coupons_v3', JSON.stringify(coupons));
+      localStorage.setItem('res_expenses_v3', JSON.stringify(expensesByDate));
+      localStorage.setItem('res_upi_v3', upiId);
+      renderAll();
+    }
+
+    // Cross-tab real-time sync
+    window.addEventListener('storage', () => {
+      menu = JSON.parse(localStorage.getItem('res_menu_v3')) || defaultMenu;
+      orders = JSON.parse(localStorage.getItem('res_orders_v3')) || [];
+      coupons = JSON.parse(localStorage.getItem('res_coupons_v3')) || defaultCoupons;
+      expensesByDate = JSON.parse(localStorage.getItem('res_expenses_v3')) || {};
+      upiId = localStorage.getItem('res_upi_v3') || 'restaurant@upi';
+      renderAll();
+    });
+
+    function switchView(view) {
+      ['customer', 'kitchen', 'manager'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+      });
+      renderAll();
+    }
+
+    function changeTable(val) {
+      currentTable = val;
+      document.getElementById('display-table').innerText = `QR ${val}`;
+    }
+
+    // Manager Auth
+    function loginManager() {
+      const u = document.getElementById('mgr-user').value.trim();
+      const p = document.getElementById('mgr-pass').value.trim();
+      if (u === 'admin' && p === 'admin123') {
+        isManagerAuth = true;
+        sessionStorage.setItem('mgr_auth', 'true');
+        renderManager();
+      } else {
+        alert('Invalid Admin ID or Password');
+      }
+    }
+
+    function logoutManager() {
+      isManagerAuth = false;
+      sessionStorage.removeItem('mgr_auth');
+      renderManager();
+    }
+
+    // Customer Menu Rendering
+    function renderCustomerMenu() {
+      const container = document.getElementById('menu-container');
+      container.innerHTML = menu.map(item => `
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex gap-3 items-center">
+          <img src="${item.img}" alt="${item.name}" class="w-20 h-20 rounded-lg object-cover img-hover border border-slate-100 shrink-0" />
+          <div class="flex-1">
+            <div class="flex justify-between items-start mb-2">
+              <h3 class="font-bold text-base text-slate-900">${item.name}</h3>
+              ${item.extra > 0 ? `
+                <label class="text-xs flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded cursor-pointer">
+                  <input type="checkbox" id="extra-${item.id}"> +Extra (₹${item.extra})
+                </label>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${Object.entries(item.variants).map(([variant, price]) => `
+                <button onclick="addToCart(${item.id}, '${variant}', ${price})"
+                  class="border border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg px-2.5 py-1 text-xs font-semibold transition">
+                  ${variant} • ₹${price}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addToCart(itemId, variant, price) {
+      const item = menu.find(m => m.id === itemId);
+      const extraCheckbox = document.getElementById(`extra-${itemId}`);
+      const hasExtra = extraCheckbox ? extraCheckbox.checked : false;
+      const finalPrice = price + (hasExtra ? item.extra : 0);
+      cart.push({ name: item.name, variant, hasExtra, price: finalPrice });
+      renderCart();
+    }
+
+    function applyCoupon() {
+      const codeInput = document.getElementById('coupon-input').value.trim().toUpperCase();
+      const msgEl = document.getElementById('coupon-msg');
+      const found = coupons.find(c => c.code === codeInput);
+      msgEl.classList.remove('hidden', 'text-emerald-600', 'text-red-500');
+      if (found) {
+        appliedCoupon = found;
+        msgEl.innerText = `Coupon ${found.code} applied (${found.discountPct}% OFF)`;
+        msgEl.classList.add('text-emerald-600');
+      } else {
+        appliedCoupon = null;
+        msgEl.innerText = 'Invalid or expired coupon code.';
+        msgEl.classList.add('text-red-500');
+      }
+      renderCart();
+    }
+
+    function renderCart() {
+      const cartEl = document.getElementById('cart-items');
+      document.getElementById('cart-count').innerText = `${cart.length} items`;
+
+      if (!cart.length) {
+        cartEl.innerHTML = "No items added.";
+        document.getElementById('cart-subtotal').innerText = "0";
+        document.getElementById('cart-total').innerText = "0";
+        document.getElementById('discount-row').classList.add('hidden');
+        return;
+      }
+
+      let subtotal = 0;
+      cartEl.innerHTML = cart.map((c, idx) => {
+        subtotal += c.price;
+        return `<div class="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded">
+          <span><b>${c.name}</b> (${c.variant}${c.hasExtra ? ' + Extra' : ''})</span>
+          <span class="font-semibold">₹${c.price} <button onclick="cart.splice(${idx},1);renderCart()" class="text-red-500 font-bold ml-2">✕</button></span>
+        </div>`;
+      }).join('');
+
+      let discountAmount = 0;
+      if (appliedCoupon) {
+        discountAmount = Math.round((subtotal * appliedCoupon.discountPct) / 100);
+        document.getElementById('discount-row').classList.remove('hidden');
+        document.getElementById('applied-code-label').innerText = appliedCoupon.code;
+        document.getElementById('cart-discount').innerText = discountAmount;
+      } else {
+        document.getElementById('discount-row').classList.add('hidden');
+      }
+
+      const finalTotal = Math.max(0, subtotal - discountAmount);
+      document.getElementById('cart-subtotal').innerText = subtotal;
+      document.getElementById('cart-total').innerText = finalTotal;
+    }
+
+    function togglePaymentQR() {
+      const box = document.getElementById('customer-payment-qr-box');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        const qrContainer = document.getElementById('customer-upi-qr');
+        qrContainer.innerHTML = '';
+        const total = document.getElementById('cart-total').innerText;
+        const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=Restaurant&am=${total}&cu=INR`;
+        new QRCode(qrContainer, { text: upiUri, width: 130, height: 130 });
+        document.getElementById('upi-id-label').innerText = `UPI ID: ${upiId}`;
+      }
+    }
+
+    function placeOrder() {
+      if (!cart.length) return alert("Cart is empty!");
+      const subtotal = cart.reduce((sum, i) => sum + i.price, 0);
+      const discount = appliedCoupon ? Math.round((subtotal * appliedCoupon.discountPct) / 100) : 0;
+      const total = Math.max(0, subtotal - discount);
+
+      const newOrder = {
+        id: Date.now(),
+        date: todayStr,
+        tableNum: Number(currentTable),
+        table: `QR ${currentTable}`,
+        items: [...cart],
+        subtotal,
+        discount,
+        coupon: appliedCoupon ? appliedCoupon.code : null,
+        total,
+        status: 'Pending',
+        paymentStatus: 'Unpaid',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      orders.unshift(newOrder);
+      cart = [];
+      appliedCoupon = null;
+      document.getElementById('coupon-input').value = '';
+      document.getElementById('coupon-msg').classList.add('hidden');
+      renderCart();
+      saveState();
+      alert(`Order sent to kitchen for QR ${currentTable}! Table is now marked Occupied.`);
+    }
+
+    // Kitchen Display System
+    function renderKDS() {
+      const kdsEl = document.getElementById('kds-orders');
+      const activeOrders = orders.filter(o => o.status !== 'Completed');
+      if (!activeOrders.length) {
+        kdsEl.innerHTML = `<p class="text-slate-500 col-span-3 bg-white p-6 rounded-xl text-center">No active orders in queue.</p>`;
+        return;
+      }
+      kdsEl.innerHTML = activeOrders.map(o => `
+        <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 ${o.status === 'Pending' ? 'border-red-500' : 'border-amber-500'}">
+          <div class="flex justify-between items-center font-bold text-lg border-b pb-2 mb-2">
+            <span class="bg-slate-900 text-white px-2.5 py-0.5 rounded text-sm">${o.table}</span>
+            <span class="text-xs font-normal text-slate-500">${o.time}</span>
+          </div>
+          <ul class="text-sm space-y-1.5 mb-4">
+            ${o.items.map(i => `<li>• <b>${i.name}</b> (${i.variant}) ${i.hasExtra ? '<span class="text-amber-600 font-semibold">[+Extra]</span>' : ''}</li>`).join('')}
+          </ul>
+          <div class="text-xs text-slate-500 mb-3 flex justify-between">
+            <span>Bill: ₹${o.total} (${o.paymentStatus})</span>
+            <span class="font-bold uppercase ${o.status === 'Pending' ? 'text-red-600' : 'text-amber-600'}">${o.status}</span>
+          </div>
+          ${o.status === 'Pending'
+            ? `<button onclick="updateOrderStatus(${o.id}, 'Preparing')" class="w-full bg-amber-500 hover:bg-amber-600 text-white py-2 rounded-lg text-sm font-bold">Start Preparing</button>`
+            : `<button onclick="updateOrderStatus(${o.id}, 'Completed')" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2 rounded-lg text-sm font-bold">Mark Served</button>`
+          }
+        </div>
+      `).join('');
+    }
+
+    function updateOrderStatus(id, status) {
+      const order = orders.find(o => o.id === id);
+      if (order) order.status = status;
+      saveState();
+    }
+
+    // Settle Table Payment (Turns Table from Red to Green)
+    function settleTablePayment(tableNum) {
+      orders.forEach(o => {
+        if (o.tableNum === tableNum && o.paymentStatus === 'Unpaid') {
+          o.paymentStatus = 'Paid';
+          o.status = 'Completed';
+        }
+      });
+      saveState();
+    }
+
+    // Manager Dashboard
+    function renderManager() {
+      document.getElementById('manager-login').classList.toggle('hidden', isManagerAuth);
+      document.getElementById('manager-dashboard').classList.toggle('hidden', !isManagerAuth);
+      if (!isManagerAuth) return;
+
+      document.getElementById('upi-id-input').value = upiId;
+
+      // Daily Sales & P&L
+      const todaysOrders = orders.filter(o => o.date === todayStr);
+      const dailySales = todaysOrders.reduce((s, o) => s + o.total, 0);
+      const dailyExpense = Number(expensesByDate[todayStr] || 0);
+      const netPnL = dailySales - dailyExpense;
+
+      document.getElementById('daily-expense-input').value = dailyExpense;
+      document.getElementById('stat-orders').innerText = todaysOrders.length;
+      document.getElementById('stat-revenue').innerText = dailySales;
+      document.getElementById('stat-expense').innerText = dailyExpense;
+
+      const pnlEl = document.getElementById('stat-pnl');
+      const pnlCard = document.getElementById('pnl-card');
+      pnlEl.innerText = `${netPnL >= 0 ? '+₹' : '-₹'}${Math.abs(netPnL)}`;
+      pnlEl.className = `text-2xl font-extrabold mt-1 ${netPnL >= 0 ? 'text-emerald-600' : 'text-red-600'}`;
+      pnlCard.className = `bg-slate-50 p-4 rounded-xl border-l-4 ${netPnL >= 0 ? 'border-emerald-500' : 'border-red-500'}`;
+
+      // Live Table Status Grid (1 to 8)
+      const tableGrid = document.getElementById('live-table-grid');
+      let tableHtml = '';
+      for (let t = 1; t <= 8; t++) {
+        const unpaidOrders = orders.filter(o => o.tableNum === t && o.paymentStatus === 'Unpaid');
+        const isOccupied = unpaidOrders.length > 0;
+        const dueAmount = unpaidOrders.reduce((sum, o) => sum + o.total, 0);
+
+        tableHtml += `
+          <div class="p-4 rounded-xl border-2 transition ${isOccupied ? 'bg-red-50 border-red-500' : 'bg-emerald-50 border-emerald-500'}">
+            <div class="flex justify-between items-center mb-2">
+              <span class="font-extrabold text-base ${isOccupied ? 'text-red-900' : 'text-emerald-900'}">Table ${t} (QR ${t})</span>
+              <span class="w-3.5 h-3.5 rounded-full ${isOccupied ? 'bg-red-600 animate-pulse' : 'bg-emerald-600'}"></span>
+            </div>
+            ${isOccupied ? `
+              <p class="text-xs text-red-700 font-semibold mb-1">Active Orders: ${unpaidOrders.length}</p>
+              <p class="text-sm font-extrabold text-red-900 mb-3">Due: ₹${dueAmount}</p>
+              <button onclick="settleTablePayment(${t})" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 rounded-lg text-xs font-bold shadow">
+                Confirm Payment (Free Table)
+              </button>
+            ` : `
+              <p class="text-xs text-emerald-700 font-semibold mt-4">Paid & Available</p>
+            `}
+          </div>
+        `;
+      }
+      tableGrid.innerHTML = tableHtml;
+
+      // Pricing & Image Editor
+      document.getElementById('manager-menu-list').innerHTML = menu.map(item => `
+        <div class="border rounded-lg p-3 bg-slate-50 space-y-2">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <span class="font-bold text-slate-900">${item.name}</span>
+            <div class="flex flex-wrap gap-3 text-sm">
+              ${Object.entries(item.variants).map(([v, p]) => `
+                <label class="flex items-center gap-1 bg-white px-2 py-1 rounded border">
+                  <span>${v}: ₹</span>
+                  <input type="number" value="${p}" onchange="updatePrice(${item.id}, '${v}', this.value)" class="w-16 font-bold text-blue-600 focus:outline-none">
+                </label>
+              `).join('')}
+              <label class="flex items-center gap-1 bg-white px-2 py-1 rounded border">
+                <span>Extra: ₹</span>
+                <input type="number" value="${item.extra}" onchange="updateExtra(${item.id}, this.value)" class="w-14 font-bold text-amber-600 focus:outline-none">
+              </label>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-slate-500">Image URL:</span>
+            <input type="text" value="${item.img}" onchange="updateImage(${item.id}, this.value)" class="border rounded px-2 py-1 flex-1 bg-white text-slate-600">
+          </div>
+        </div>
+      `).join('');
+
+      // Coupon List
+      document.getElementById('manager-coupon-list').innerHTML = coupons.map((c, idx) => `
+        <div class="border rounded-lg p-3 flex justify-between items-center bg-emerald-50 border-emerald-200">
+          <div>
+            <span class="font-extrabold text-emerald-800">${c.code}</span>
+            <span class="text-xs text-emerald-600 block">${c.discountPct}% Discount</span>
+          </div>
+          <button onclick="deleteCoupon(${idx})" class="text-red-500 hover:text-red-700 font-bold text-sm">Delete</button>
+        </div>
+      `).join('');
+
+      // 8 Table Menu QR Codes
+      const qrGrid = document.getElementById('qr-grid');
+      qrGrid.innerHTML = '';
+      const baseUrl = window.location.href.split('?')[0];
+      for (let i = 1; i <= 8; i++) {
+        const card = document.createElement('div');
+        card.className = "border rounded-xl p-4 flex flex-col items-center text-center bg-slate-50";
+        card.innerHTML = `<p class="font-extrabold text-base mb-2 text-slate-900">QR ${i}</p><div id="qr-code-${i}" class="bg-white p-2 rounded shadow-sm"></div><p class="text-xs text-slate-500 mt-2 font-medium">Table ${i}</p>`;
+        qrGrid.appendChild(card);
+        new QRCode(document.getElementById(`qr-code-${i}`), {
+          text: `${baseUrl}?table=${i}`,
+          width: 110,
+          height: 110
+        });
+      }
+    }
+
+    function updateDailyExpense(val) {
+      expensesByDate[todayStr] = Math.max(0, Number(val));
+      saveState();
+    }
+
+    function saveUpiId() {
+      const val = document.getElementById('upi-id-input').value.trim();
+      if (val) {
+        upiId = val;
+        saveState();
+        alert('UPI ID updated!');
+      }
+    }
+
+    function exportDailyCSV() {
+      const todaysOrders = orders.filter(o => o.date === todayStr);
+      const dailySales = todaysOrders.reduce((s, o) => s + o.total, 0);
+      const dailyExpense = Number(expensesByDate[todayStr] || 0);
+      const netPnL = dailySales - dailyExpense;
+
+      let csv = "Order ID,Date,Time,Table,Items,Subtotal,Discount,Total,Payment Status\n";
+      todaysOrders.forEach(o => {
+        const itemSummary = o.items.map(i => `${i.name}(${i.variant}${i.hasExtra ? '+Extra' : ''})`).join(' | ');
+        csv += `${o.id},${o.date},${o.time},${o.table},"${itemSummary}",${o.subtotal},${o.discount},${o.total},${o.paymentStatus}\n`;
+      });
+
+      csv += `\nDAILY SUMMARY (${todayStr})\n`;
+      csv += `Total Orders,${todaysOrders.length}\n`;
+      csv += `Total Sales (INR),${dailySales}\n`;
+      csv += `Total Expenses (INR),${dailyExpense}\n`;
+      csv += `Net Profit / Loss (INR),${netPnL}\n`;
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Restaurant_Daily_Report_${todayStr}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function updatePrice(itemId, variant, newPrice) {
+      const item = menu.find(m => m.id === itemId);
+      if (item && newPrice >= 0) item.variants[variant] = Number(newPrice);
+      saveState();
+    }
+
+    function updateExtra(itemId, newExtra) {
+      const item = menu.find(m => m.id === itemId);
+      if (item && newExtra >= 0) item.extra = Number(newExtra);
+      saveState();
+    }
+
+    function updateImage(itemId, newUrl) {
+      const item = menu.find(m => m.id === itemId);
+      if (item && newUrl.trim()) item.img = newUrl.trim();
+      saveState();
+    }
+
+    function createCoupon() {
+      const code = document.getElementById('new-coupon-code').value.trim().toUpperCase();
+      const pct = Number(document.getElementById('new-coupon-pct').value);
+      if (!code || pct < 1 || pct > 100) return alert('Enter valid coupon code and percentage (1-100).');
+      coupons.push({ code, discountPct: pct });
+      document.getElementById('new-coupon-code').value = '';
+      document.getElementById('new-coupon-pct').value = '';
+      saveState();
+    }
+
+    function deleteCoupon(idx) {
+      coupons.splice(idx, 1);
+      saveState();
+    }
+
+    function renderAll() {
+      renderCustomerMenu();
+      renderKDS();
+      renderManager();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
